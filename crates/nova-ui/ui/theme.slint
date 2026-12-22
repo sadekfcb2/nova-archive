@@ -1,0 +1,31 @@
+export global Theme {
+    in-out property <bool> dark-mode: false;
+
+    // Authentic Windows 11 Mica / Modern WinRAR palette
+    out property <color> bg-window: dark-mode ? #1B1D21 : #F3F4F6;
+    out property <color> bg-toolbar: dark-mode ? #22252A : #FAFAFB;
+    out property <color> bg-sidebar: dark-mode ? #1E2025 : #F6F7F9;
+    out property <color> bg-surface: dark-mode ? #25282E : #FFFFFF;
+    out property <color> bg-surface-alt: dark-mode ? #2C3038 : #F7F8FA;
+    out property <color> bg-hover: dark-mode ? #323741 : #EDF4FF;
+    out property <color> bg-selected: dark-mode ? #1E3A5F : #D8EAFF;
+    out property <color> bg-statusbar: dark-mode ? #191B1F : #ECEEF2;
+
+    out property <color> border: dark-mode ? #333741 : #E2E5EC;
+    out property <color> border-strong: dark-mode ? #454B59 : #C8CEDB;
+
+    out property <color> text-primary: dark-mode ? #F3F4F6 : #111827;
+    out property <color> text-secondary: dark-mode ? #9DA6B5 : #5B6678;
+
+    out property <color> accent: dark-mode ? #4CC2FF : #0067C0;
+    out property <color> accent-hover: dark-mode ? #68CDFF : #0055A0;
+    out property <color> accent-soft: dark-mode ? #1B3752 : #E3F1FF;
+    out property <color> accent-text: dark-mode ? #0B1623 : #FFFFFF;
+
+    out property <color> success: dark-mode ? #34D399 : #15803D;
+    out property <color> success-soft: dark-mode ? #143628 : #DCFCE7;
+    out property <color> warning: dark-mode ? #FBBF24 : #B45309;
+    out property <color> warning-soft: dark-mode ? #3A2C12 : #FEF3C7;
+    out property <color> danger: dark-mode ? #F87171 : #DC2626;
+    out property <color> danger-soft: dark-mode ? #3D1A1E : #FEE2E2;
+}

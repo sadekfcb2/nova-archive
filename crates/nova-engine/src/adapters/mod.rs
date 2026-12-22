@@ -1,0 +1,10 @@
+pub mod arj_adapter;
+pub mod cab_adapter;
+pub mod cpio_adapter;
+pub mod iso_adapter;
+pub mod lzh_adapter;
+pub mod rar_adapter;
+pub mod sevenz_adapter;
+pub mod stream_adapter;
+pub mod tar_adapter;
+pub mod zip_adapter;

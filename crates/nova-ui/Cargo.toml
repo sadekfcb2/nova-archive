@@ -1,0 +1,47 @@
+[package]
+name = "nova-ui"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+
+[[bin]]
+name = "nova-archive"
+path = "src/main.rs"
+
+[dependencies]
+nova-compress.workspace = true
+nova-core.workspace = true
+nova-engine.workspace = true
+nova-extract.workspace = true
+nova-formats.workspace = true
+nova-integrity.workspace = true
+nova-platform.workspace = true
+nova-queue.workspace = true
+nova-security.workspace = true
+nova-storage.workspace = true
+
+anyhow.workspace = true
+chrono.workspace = true
+crossbeam-channel.workspace = true
+directories.workspace = true
+parking_lot.workspace = true
+rfd.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+slint.workspace = true
+tracing.workspace = true
+tracing-appender.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+winreg.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+zip.workspace = true

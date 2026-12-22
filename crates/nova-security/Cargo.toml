@@ -1,0 +1,13 @@
+[package]
+name = "nova-security"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+
+[dependencies]
+nova-core.workspace = true
+nova-platform.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,24 @@
+[package]
+name = "nova-queue"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+
+[dependencies]
+nova-compress.workspace = true
+nova-core.workspace = true
+nova-engine.workspace = true
+nova-extract.workspace = true
+nova-formats.workspace = true
+nova-integrity.workspace = true
+nova-platform.workspace = true
+nova-storage.workspace = true
+
+chrono.workspace = true
+crossbeam-channel.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

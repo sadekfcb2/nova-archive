@@ -1,0 +1,18 @@
+[package]
+name = "nova-platform"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+
+[dependencies]
+nova-core.workspace = true
+directories.workspace = true
+parking_lot.workspace = true
+rfd.workspace = true
+serde.workspace = true
+tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+windows-core.workspace = true
+winreg.workspace = true

@@ -1,0 +1,54 @@
+<!-- NOVA Archive - WiX Toolset v4 MSI Installer Definition (64-bit Windows 10/11) -->
+<!-- Build with: wix build installer/nova-archive.wxs -arch x64 -o dist/NOVA-Archive-0.1.0-x64.msi -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="NOVA Archive"
+    Manufacturer="NOVA Archive Contributors"
+    Version="0.1.0.0"
+    UpgradeCode="7D8E2D1A-849C-4E12-B10A-9A0C445101F0"
+    Scope="perUser">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of NOVA Archive is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="NovaIcon.ico" SourceFile="..\assets\icons\nova-archive.ico" />
+    <Property Id="ARPPRODUCTICON" Value="NovaIcon.ico" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="NOVA Archive" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppMenuFolder" Name="NOVA Archive" />
+    </StandardDirectory>
+
+    <Feature Id="MainFeature" Title="NOVA Archive" Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+
+    <ComponentGroup Id="ProductComponents" Directory="INSTALLFOLDER">
+      <Component Id="MainExecutable" Guid="B8C3F411-50E1-4F2B-9E93-2E02E1C8D101">
+        <File Id="NovaExe" Source="..\target\release\nova-archive.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="LicenseFiles" Guid="B8C3F411-50E1-4F2B-9E93-2E02E1C8D102">
+        <File Id="LicenseTxt" Source="..\LICENSE" />
+        <File Id="ThirdPartyMd" Source="..\THIRD_PARTY_NOTICES.md" />
+        <File Id="AppIconFile" Source="..\assets\icons\nova-archive.ico" />
+      </Component>
+    </ComponentGroup>
+
+    <Component Id="StartMenuShortcut" Directory="AppMenuFolder" Guid="B8C3F411-50E1-4F2B-9E93-2E02E1C8D103">
+      <Shortcut
+        Id="NovaStartShortcut"
+        Name="NOVA Archive"
+        Description="High-Performance Rust Archive Manager"
+        Target="[INSTALLFOLDER]nova-archive.exe"
+        WorkingDirectory="INSTALLFOLDER"
+        Icon="NovaIcon.ico" />
+      <RemoveFolder Id="RemoveAppMenuFolder" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\NOVAArchive" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+  </Package>
+</Wix>

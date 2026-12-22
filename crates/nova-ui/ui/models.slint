@@ -1,0 +1,97 @@
+export struct UiArchiveEntry {
+    index: int,
+    selected: bool,
+    is-dir: bool,
+    is-parent: bool,
+    is-archive-file: bool,
+    /// 0=up, 1=folder, 2=archive, 3=doc, 4=code, 5=image, 6=media, 7=app, 8=file
+    icon-kind: int,
+    path: string,
+    name: string,
+    file-type: string,
+    original-size: string,
+    compressed-size: string,
+    ratio: string,
+    modified: string,
+    integrity: string,
+    encrypted: bool,
+}
+
+export struct UiPlaceItem {
+    label: string,
+    path: string,
+    /// 0=desktop, 1=downloads, 2=documents, 3=drive
+    icon-kind: int,
+}
+
+export struct UiRecentArchive {
+    path: string,
+    name: string,
+    format: string,
+    size-text: string,
+    entry-count: int,
+    last-opened: string,
+}
+
+export struct UiTaskItem {
+    id: string,
+    label: string,
+    kind: string,
+    priority: string,
+    state: string,
+    is-running: bool,
+    is-paused: bool,
+    is-terminal: bool,
+    is-error: bool,
+    supports-pause: bool,
+    progress: float,
+    progress-text: string,
+    current-entry: string,
+    files-text: string,
+    bytes-text: string,
+    speed-text: string,
+    time-text: string,
+    peak-ram-text: string,
+    error-text: string,
+}
+
+export struct UiIntegritySummary {
+    id: string,
+    archive-name: string,
+    archive-path: string,
+    format: string,
+    operation: string,
+    is-clean: bool,
+    status-text: string,
+    counts-text: string,
+    duration-text: string,
+    peak-ram-text: string,
+    created-at: string,
+}
+
+export struct UiIntegrityEntry {
+    entry-path: string,
+    status: string,
+    is-ok: bool,
+    algorithm: string,
+    expected: string,
+    calculated: string,
+    bytes-text: string,
+    details: string,
+}
+
+export struct UiFormatCap {
+    format: string,
+    support-level: string,
+    can-read: bool,
+    can-write: bool,
+    streaming: bool,
+    checksums: string,
+    limitations: string,
+}
+
+export struct UiSourceItem {
+    path: string,
+    name: string,
+    is-dir: bool,
+}

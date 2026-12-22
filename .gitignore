@@ -1,0 +1,11 @@
+/target
+**/*.rs.bk
+*.pdb
+*.log
+/benchmarks/results/*.tmp
+/benchmarks/datasets/
+/dist/
+/dist - Copie/
+*.nova.creating.*
+.DS_Store
+Thumbs.db

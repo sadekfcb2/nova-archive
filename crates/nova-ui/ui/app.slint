@@ -1,0 +1,1708 @@
+import {
+    AboutSlint,
+    CheckBox,
+    ComboBox,
+    LineEdit,
+    ListView,
+    Palette,
+    ProgressIndicator,
+    ScrollView,
+    SpinBox,
+} from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
+import {
+    UiArchiveEntry,
+    UiFormatCap,
+    UiIntegrityEntry,
+    UiIntegritySummary,
+    UiPlaceItem,
+    UiRecentArchive,
+    UiSourceItem,
+    UiTaskItem,
+} from "models.slint";
+import {
+    ActionButton,
+    FileTypeIcon,
+    IconButton,
+    PlaceIcon,
+    SectionCard,
+    StatusPill,
+    TopNavTab,
+    WinRarToolButton,
+} from "components.slint";
+
+export { Theme, I18n, Palette }
+
+export component MainWindow inherits Window {
+    public function sync-theme(dark: bool) {
+        Theme.dark-mode = dark;
+        Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
+    }
+    title: root.window-title;
+    min-width: 1020px;
+    min-height: 660px;
+    preferred-width: 1260px;
+    preferred-height: 780px;
+    background: Theme.bg-window;
+
+    in-out property <string> window-title: "NOVA Archive";
+
+    // Pages: 0=WinRAR Explorer (Local + Archive), 1=Extract, 2=Compress, 3=Tasks, 4=Integrity, 5=Settings, 6=About
+    in-out property <int> active-page: 0;
+
+    // Live Telemetry & Shell State
+    in-out property <string> status-message: I18n.status-ready;
+    in-out property <string> status-selection-text: "";
+    in-out property <string> ram-usage-text: "0 MiB";
+    in-out property <int> active-task-count: 0;
+    in-out property <int> recent-count: 0;
+    in-out property <int> report-count: 0;
+
+    // User-facing Error / Notice Banner (Section 17)
+    in-out property <bool> banner-visible: false;
+    in-out property <bool> banner-is-error: false;
+    in-out property <string> banner-title: "";
+    in-out property <string> banner-explanation: "";
+    in-out property <string> banner-action: "";
+
+    // Sidebar Places & Recent Archives
+    in-out property <[UiPlaceItem]> quick-places: [];
+    in-out property <[UiRecentArchive]> recent-archives: [];
+    in-out property <[UiTaskItem]> task-items: [];
+
+    // Dual-Mode WinRAR Explorer State (Local Folder OR Open Archive)
+    in-out property <bool> archive-loaded: false;
+    in-out property <string> address-bar-text: "";
+    in-out property <string> current-archive-path: "";
+    in-out property <string> current-archive-format: "";
+    in-out property <string> current-archive-summary: "";
+    in-out property <string> current-archive-engine: "";
+    in-out property <string> current-folder-prefix: "";
+    in-out property <bool> current-archive-solid: false;
+    in-out property <bool> current-archive-encrypted: false;
+    in-out property <bool> current-archive-has-recovery: false;
+    in-out property <bool> can-go-up: true;
+    in-out property <bool> has-selection: false;
+    in-out property <string> browser-search: "";
+    in-out property <string> browser-password: "";
+    in-out property <int> browser-sort-index: 0;
+    in-out property <[UiArchiveEntry]> archive-entries: [];
+
+    // Extraction Wizard State
+    in-out property <string> extract-archive-path: "";
+    in-out property <string> extract-dest-dir: "";
+    in-out property <int> extract-mode-index: 0;
+    in-out property <int> extract-overwrite-index: 1;
+    in-out property <string> extract-password: "";
+    in-out property <bool> extract-atomic-writes: false;
+    in-out property <bool> extract-continue-on-error: true;
+
+    // Compression Wizard State
+    in-out property <[UiSourceItem]> compress-sources: [];
+    in-out property <string> compress-output-path: "";
+    in-out property <int> compress-format-index: 0;
+    in-out property <int> compress-level-index: 3;
+    in-out property <int> compress-method-index: 0;
+    in-out property <bool> compress-solid: true;
+    in-out property <bool> compress-encrypt: false;
+    in-out property <bool> compress-encrypt-headers: false;
+    in-out property <string> compress-password: "";
+    in-out property <int> compress-split-index: 0;
+    in-out property <bool> compress-test-after: true;
+    in-out property <bool> compress-allow-overwrite: false;
+
+    // Integrity Reports State
+    in-out property <[UiIntegritySummary]> integrity-reports: [];
+    in-out property <string> selected-report-id: "";
+    in-out property <string> selected-report-header: "";
+    in-out property <[UiIntegrityEntry]> selected-report-entries: [];
+
+    // Settings State
+    in-out property <string> set-default-extract-dir: "";
+    in-out property <string> set-default-compress-dir: "";
+    in-out property <int> set-overwrite-index: 1;
+    in-out property <bool> set-remember-recent: true;
+    in-out property <int> set-perf-mode-index: 1;
+    in-out property <int> set-max-workers: 0;
+    in-out property <int> set-buffer-kib: 128;
+    in-out property <bool> set-atomic-writes: false;
+    in-out property <bool> set-verify-extract: true;
+    in-out property <bool> set-test-after-create: true;
+    in-out property <bool> set-keep-corrupted: false;
+    in-out property <int> set-max-extracted-gib: 32;
+    in-out property <int> set-max-file-gib: 16;
+    in-out property <int> set-max-entries: 250000;
+    in-out property <int> set-max-nesting: 64;
+    in-out property <int> set-max-ratio: 200;
+    in-out property <bool> set-block-symlinks: true;
+    in-out property <bool> set-block-hardlinks: true;
+    in-out property <bool> set-check-disk-space: true;
+    in-out property <int> set-theme-index: 0;
+    in-out property <int> set-language-index: 0;
+    in-out property <bool> set-context-menu-installed: false;
+
+    // Format Capabilities Matrix (About NOVA)
+    in-out property <[UiFormatCap]> format-capabilities: [];
+
+    // Callbacks into Rust Backend
+    callback toggle-theme();
+    callback toggle-language();
+    callback dismiss-banner();
+
+    callback open-archive-dialog();
+    callback open-archive-path(string);
+    callback open-local-folder(string);
+    callback address-bar-submitted(string);
+    callback browser-refresh();
+    callback reload-archive-with-password();
+    callback browser-filter-changed(string, int);
+    callback browser-toggle-entry(int, string);
+    callback browser-select-single(int, string);
+    callback browser-select-all-toggle();
+    callback browser-activate-row(int, string, bool, bool, bool);
+    callback browser-go-up();
+    callback browser-start-drag(int, string, bool);
+    callback toolbar-add-clicked();
+    callback browser-extract-smart();
+    callback browser-extract-here();
+    callback browser-test-archive();
+    callback browser-repair-rar();
+
+    callback browse-extract-archive();
+    callback browse-extract-dest();
+    callback start-extraction();
+
+    callback compress-add-files();
+    callback compress-add-folder();
+    callback compress-clear-sources();
+    callback browse-compress-output();
+    callback start-compression();
+
+    callback task-pause(string);
+    callback task-resume(string);
+    callback task-cancel(string);
+    callback task-retry(string);
+    callback task-remove(string);
+    callback task-clear-completed();
+
+    callback select-integrity-report(string);
+    callback export-selected-report();
+    callback clear-integrity-reports();
+
+    callback save-settings();
+    callback install-context-menu();
+    callback uninstall-context-menu();
+    callback register-file-associations();
+    callback unregister-file-associations();
+    callback export-diagnostic-logs();
+
+    VerticalLayout {
+        spacing: 0px;
+
+        // ==================== 1. SLEEK TOP HEADER & NAVIGATION TABS ====================
+        Rectangle {
+            height: 44px;
+            background: Theme.bg-toolbar;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 10px;
+                alignment: space-between;
+
+                // Brand + Mode Tabs
+                HorizontalLayout {
+                    spacing: 14px;
+                    alignment: start;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Image {
+                            source: @image-url("../../../assets/icons/nova-logo-256.png");
+                            width: 24px;
+                            height: 24px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Text {
+                            text: I18n.app-title;
+                            color: Theme.text-primary;
+                            font-size: 14px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        width: 1px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        background: Theme.border;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 3px;
+                        alignment: start;
+                        padding-top: 7px;
+                        padding-bottom: 7px;
+
+                        TopNavTab { label: I18n.nav-explorer; active: root.active-page == 0; clicked => { root.active-page = 0; } }
+                        TopNavTab { label: I18n.nav-extraction; active: root.active-page == 1; clicked => { root.active-page = 1; } }
+                        TopNavTab { label: I18n.nav-compression; active: root.active-page == 2; clicked => { root.active-page = 2; } }
+                        TopNavTab { label: I18n.nav-queue; active: root.active-page == 3; badge-count: root.active-task-count; clicked => { root.active-page = 3; } }
+                        TopNavTab { label: I18n.nav-reports; active: root.active-page == 4; clicked => { root.active-page = 4; } }
+                        TopNavTab { label: I18n.nav-settings; active: root.active-page == 5; clicked => { root.active-page = 5; } }
+                        TopNavTab { label: I18n.nav-about; active: root.active-page == 6; clicked => { root.active-page = 6; } }
+                    }
+                }
+
+                // Theme & Language Quick Controls
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+
+                    IconButton {
+                        icon: Theme.dark-mode
+                            ? @image-url("../../../assets/icons/ui/tb-sun.svg")
+                            : @image-url("../../../assets/icons/ui/tb-moon.svg");
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.toggle-theme(); }
+                    }
+
+                    Rectangle {
+                        height: 26px;
+                        min-width: 54px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 6px;
+                        background: lang-ta.has-hover ? Theme.bg-hover : Theme.bg-surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+
+                        HorizontalLayout {
+                            padding-left: 9px;
+                            padding-right: 9px;
+                            alignment: center;
+                            Text {
+                                text: I18n.is-rtl ? "EN" : "العربية";
+                                color: Theme.text-primary;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                        lang-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toggle-language(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Hairline separator
+        Rectangle { height: 1px; background: Theme.border; }
+
+        // ==================== 2. SIGNATURE WINRAR ICONIC TOOLBAR ====================
+        Rectangle {
+            height: 68px;
+            background: Theme.bg-toolbar;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 3px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 3px;
+                    alignment: start;
+
+                    WinRarToolButton {
+                        icon: @image-url("../../../assets/icons/ui/tb-add.svg");
+                        label: I18n.tb-add;
+                        clicked => { root.toolbar-add-clicked(); }
+                    }
+                    WinRarToolButton {
+                        icon: @image-url("../../../assets/icons/ui/tb-extract.svg");
+                        label: I18n.tb-extract-to;
+                        clicked => { root.browser-extract-smart(); }
+                    }
+                    WinRarToolButton {
+                        icon: @image-url("../../../assets/icons/ui/tb-extract-here.svg");
+                        label: I18n.tb-extract-here;
+                        clicked => { root.browser-extract-here(); }
+                    }
+                    WinRarToolButton {
+                        icon: @image-url("../../../assets/icons/ui/tb-test.svg");
+                        label: I18n.tb-test;
+                        clicked => { root.browser-test-archive(); }
+                    }
+                    WinRarToolButton {
+                        icon: @image-url("../../../assets/icons/ui/tb-open.svg");
+                        label: I18n.tb-open;
+                        clicked => { root.open-archive-dialog(); }
+                    }
+
+                    Rectangle {
+                        width: 1px;
+                        height: 40px;
+                        y: (parent.height - self.height) / 2;
+                        background: Theme.border;
+                    }
+
+                    WinRarToolButton {
+                        icon: @image-url("../../../assets/icons/ui/tb-select-all.svg");
+                        label: I18n.tb-select-all;
+                        enabled: root.active-page == 0;
+                        clicked => { root.browser-select-all-toggle(); }
+                    }
+                    WinRarToolButton {
+                        icon: @image-url("../../../assets/icons/ui/tb-repair.svg");
+                        label: I18n.tb-repair;
+                        enabled: root.archive-loaded && root.current-archive-has-recovery;
+                        clicked => { root.browser-repair-rar(); }
+                    }
+
+                    Rectangle {
+                        width: 1px;
+                        height: 40px;
+                        y: (parent.height - self.height) / 2;
+                        background: Theme.border;
+                    }
+
+                    WinRarToolButton {
+                        icon: @image-url("../../../assets/icons/ui/tb-queue.svg");
+                        label: I18n.tb-tasks;
+                        active: root.active-page == 3;
+                        badge-count: root.active-task-count;
+                        clicked => { root.active-page = 3; }
+                    }
+                    WinRarToolButton {
+                        icon: @image-url("../../../assets/icons/ui/tb-reports.svg");
+                        label: I18n.tb-reports;
+                        active: root.active-page == 4;
+                        clicked => { root.active-page = 4; }
+                    }
+                    WinRarToolButton {
+                        icon: @image-url("../../../assets/icons/ui/tb-settings.svg");
+                        label: I18n.tb-settings;
+                        active: root.active-page == 5;
+                        clicked => { root.active-page = 5; }
+                    }
+                }
+
+                // Active Archive Context Badges (Right side of toolbar)
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+                    padding-top: 24px;
+                    padding-bottom: 24px;
+
+                    if root.archive-loaded: StatusPill {
+                        label: root.current-archive-format;
+                        bg: Theme.accent-soft;
+                        fg: Theme.accent;
+                    }
+                    if root.archive-loaded && root.current-archive-solid: StatusPill {
+                        label: "SOLID";
+                        bg: Theme.warning-soft;
+                        fg: Theme.warning;
+                    }
+                    if root.archive-loaded && root.current-archive-encrypted: StatusPill {
+                        label: "ENCRYPTED";
+                        bg: Theme.danger-soft;
+                        fg: Theme.danger;
+                    }
+                    if root.archive-loaded && root.current-archive-has-recovery: StatusPill {
+                        label: "RECOVERY";
+                        bg: Theme.success-soft;
+                        fg: Theme.success;
+                    }
+                    if !root.archive-loaded: StatusPill {
+                        label: I18n.mode-local-badge;
+                        bg: Theme.bg-surface-alt;
+                        fg: Theme.text-secondary;
+                    }
+                }
+            }
+        }
+
+        // Hairline separator
+        Rectangle { height: 1px; background: Theme.border; }
+
+        // ==================== NON-BLOCKING STATUS / ERROR BANNER ====================
+        if root.banner-visible: Rectangle {
+            background: root.banner-is-error ? Theme.danger-soft : Theme.success-soft;
+
+            VerticalLayout {
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 12px;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            text: root.banner-title;
+                            color: root.banner-is-error ? Theme.danger : Theme.success;
+                            font-size: 12.5px;
+                            font-weight: 700;
+                            horizontal-alignment: I18n.is-rtl ? right : left;
+                        }
+                        Text {
+                            text: root.banner-explanation;
+                            color: Theme.text-primary;
+                            font-size: 11.5px;
+                            wrap: word-wrap;
+                            horizontal-alignment: I18n.is-rtl ? right : left;
+                        }
+                        if root.banner-action != "": Text {
+                            text: root.banner-action;
+                            color: Theme.text-secondary;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                            horizontal-alignment: I18n.is-rtl ? right : left;
+                        }
+                    }
+
+                    ActionButton {
+                        label: "✕";
+                        min-width: 30px;
+                        height: 26px;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.dismiss-banner(); }
+                    }
+                }
+                Rectangle { height: 1px; background: root.banner-is-error ? Theme.danger : Theme.success; opacity: 0.35; }
+            }
+        }
+
+        // ==================== PAGE 0: WINRAR DUAL-MODE FILE & ARCHIVE EXPLORER ====================
+        if root.active-page == 0: VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+
+            // WinRAR Address Bar + Search + Password Strip
+            Rectangle {
+                height: 40px;
+                background: Theme.bg-window;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 5px;
+                    padding-bottom: 5px;
+                    spacing: 6px;
+
+                    IconButton {
+                        icon: @image-url("../../../assets/icons/ui/tb-up.svg");
+                        enabled: root.can-go-up;
+                        clicked => { root.browser-go-up(); }
+                    }
+                    IconButton {
+                        icon: @image-url("../../../assets/icons/ui/tb-refresh.svg");
+                        clicked => { root.browser-refresh(); }
+                    }
+
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        text <=> root.address-bar-text;
+                        accepted(val) => { root.address-bar-submitted(val); }
+                    }
+
+                    LineEdit {
+                        width: 185px;
+                        placeholder-text: I18n.placeholder-search;
+                        text <=> root.browser-search;
+                        edited(val) => { root.browser-filter-changed(val, root.browser-sort-index); }
+                    }
+
+                    if root.archive-loaded: LineEdit {
+                        width: 145px;
+                        input-type: password;
+                        placeholder-text: I18n.placeholder-password;
+                        text <=> root.browser-password;
+                        accepted => { root.reload-archive-with-password(); }
+                    }
+
+                    ComboBox {
+                        width: 126px;
+                        model: ["Name", "Size", "Packed", "Type"];
+                        current-index <=> root.browser-sort-index;
+                        selected(_) => { root.browser-filter-changed(root.browser-search, root.browser-sort-index); }
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.border; }
+
+            // Split Workspace: Quick Places / Recent Tree + Crisp Explorer File Table
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 0px;
+
+                // Left Places & Recent Panel (LTR)
+                if !I18n.is-rtl: Rectangle {
+                    width: 224px;
+                    background: Theme.bg-sidebar;
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 10px;
+
+                        Text {
+                            text: I18n.sidebar-places;
+                            color: Theme.text-secondary;
+                            font-size: 11px;
+                            font-weight: 700;
+                        }
+
+                        VerticalLayout {
+                            spacing: 2px;
+                            for place in root.quick-places: Rectangle {
+                                height: 28px;
+                                border-radius: 6px;
+                                background: pta.has-hover ? Theme.bg-hover : transparent;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 8px;
+                                    PlaceIcon {
+                                        kind: place.icon-kind;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                    Text {
+                                        text: place.label;
+                                        color: Theme.text-primary;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                    }
+                                }
+                                pta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.open-local-folder(place.path); }
+                                }
+                            }
+                        }
+
+                        Rectangle { height: 1px; background: Theme.border; }
+
+                        Text {
+                            text: I18n.sidebar-recent;
+                            color: Theme.text-secondary;
+                            font-size: 11px;
+                            font-weight: 700;
+                        }
+
+                        ListView {
+                            vertical-stretch: 1;
+                            for item in root.recent-archives: Rectangle {
+                                height: 32px;
+                                border-radius: 6px;
+                                background: rta.has-hover ? Theme.bg-hover : transparent;
+                                HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    spacing: 7px;
+                                    FileTypeIcon {
+                                        kind: 2;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        Text {
+                                            text: item.name;
+                                            color: Theme.text-primary;
+                                            font-size: 11.5px;
+                                            font-weight: 500;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: item.format + " • " + item.size-text;
+                                            color: Theme.text-secondary;
+                                            font-size: 10px;
+                                            overflow: elide;
+                                        }
+                                    }
+                                }
+                                rta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.open-archive-path(item.path); }
+                                }
+                            }
+                        }
+
+                        if root.archive-loaded: Rectangle {
+                            border-radius: 7px;
+                            background: Theme.bg-surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            VerticalLayout {
+                                padding: 9px;
+                                spacing: 4px;
+                                Text {
+                                    text: I18n.sidebar-archive-info;
+                                    color: Theme.text-secondary;
+                                    font-size: 10.5px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    text: root.current-archive-summary;
+                                    color: Theme.text-primary;
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    text: root.current-archive-engine;
+                                    color: Theme.accent;
+                                    font-size: 10px;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if !I18n.is-rtl: Rectangle { width: 1px; background: Theme.border; }
+
+                // ==================== MAIN HIGH-DENSITY WINRAR FILE LIST ====================
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: Theme.bg-surface;
+
+                    VerticalLayout {
+                        spacing: 0px;
+
+                        // Subtle Contextual Tip Strip
+                        Rectangle {
+                            height: 25px;
+                            background: root.archive-loaded ? Theme.accent-soft : Theme.bg-surface-alt;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                Text {
+                                    text: root.archive-loaded ? I18n.browser-drag-hint : I18n.browser-local-hint;
+                                    color: root.archive-loaded ? Theme.accent : Theme.text-secondary;
+                                    font-size: 11px;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                    horizontal-alignment: I18n.is-rtl ? right : left;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.border; }
+
+                        // Column Header Strip (Crisp Windows 11 Explorer Style)
+                        Rectangle {
+                            height: 30px;
+                            background: Theme.bg-surface-alt;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 12px;
+                                spacing: 10px;
+
+                                Rectangle { width: 24px; }
+                                Text { horizontal-stretch: 4; text: I18n.col-name; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; horizontal-alignment: I18n.is-rtl ? right : left; }
+                                Text { width: 88px; text: I18n.col-size; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; horizontal-alignment: right; }
+                                Text { width: 88px; text: I18n.col-compressed; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; horizontal-alignment: right; }
+                                Text { width: 64px; text: I18n.col-ratio; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; horizontal-alignment: right; }
+                                Text { width: 76px; text: I18n.col-type; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                                Text { width: 124px; text: I18n.col-modified; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                                Text { width: 98px; text: I18n.col-integrity; color: Theme.text-secondary; font-size: 11.5px; font-weight: 600; vertical-alignment: center; }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.border; }
+
+                        // Virtualized High-Density File & Archive Rows
+                        ListView {
+                            vertical-stretch: 1;
+                            for entry[idx] in root.archive-entries: Rectangle {
+                                height: 31px;
+                                background: entry.selected
+                                    ? Theme.bg-selected
+                                    : (row-ta.has-hover ? Theme.bg-hover : Theme.bg-surface);
+
+                                // Crisp Windows 11 selection left-accent bar
+                                Rectangle {
+                                    visible: entry.selected;
+                                    x: I18n.is-rtl ? parent.width - 3px : 0px;
+                                    y: 4px;
+                                    width: 3px;
+                                    height: parent.height - 8px;
+                                    border-radius: 1.5px;
+                                    background: Theme.accent;
+                                }
+
+                                // Subtle row bottom hairline
+                                Rectangle {
+                                    y: parent.height - 1px;
+                                    width: parent.width;
+                                    height: 1px;
+                                    background: Theme.border;
+                                    opacity: 0.35;
+                                }
+
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 12px;
+                                    spacing: 10px;
+
+                                    Rectangle {
+                                        width: 24px;
+                                        if !entry.is-parent: CheckBox {
+                                            x: 0px;
+                                            y: (parent.height - self.height) / 2;
+                                            checked: entry.selected;
+                                            toggled => { root.browser-toggle-entry(entry.index, entry.path); }
+                                        }
+                                    }
+
+                                    // Colorful SVG Icon + Lock (if encrypted) + Crisp Filename
+                                    HorizontalLayout {
+                                        horizontal-stretch: 4;
+                                        spacing: 7px;
+
+                                        FileTypeIcon {
+                                            kind: entry.icon-kind;
+                                            y: (parent.height - self.height) / 2;
+                                        }
+
+                                        if entry.encrypted: Image {
+                                            source: @image-url("../../../assets/icons/ui/ft-lock.svg");
+                                            width: 13px;
+                                            height: 13px;
+                                            y: (parent.height - self.height) / 2;
+                                        }
+
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: entry.name;
+                                            color: entry.is-archive-file ? Theme.accent : Theme.text-primary;
+                                            font-size: 12.5px;
+                                            font-weight: (entry.is-dir || entry.is-archive-file || entry.is-parent) ? 600 : 400;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                    }
+
+                                    Text { width: 88px; text: entry.original-size; color: Theme.text-primary; font-size: 11.5px; vertical-alignment: center; horizontal-alignment: right; }
+                                    Text { width: 88px; text: entry.compressed-size; color: Theme.text-secondary; font-size: 11.5px; vertical-alignment: center; horizontal-alignment: right; }
+                                    Text { width: 64px; text: entry.ratio; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; horizontal-alignment: right; }
+                                    Text { width: 76px; text: entry.file-type; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; overflow: elide; }
+                                    Text { width: 124px; text: entry.modified; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; }
+                                    Text { width: 98px; text: entry.integrity; color: root.archive-loaded ? Theme.success : Theme.text-secondary; font-size: 10.5px; vertical-alignment: center; overflow: elide; }
+                                }
+
+                                row-ta := TouchArea {
+                                    x: 34px;
+                                    width: parent.width - 34px;
+                                    property <bool> left-down: false;
+                                    property <bool> drag-triggered: false;
+                                    mouse-cursor: pointer;
+
+                                    pointer-event(ev) => {
+                                        if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                                            self.left-down = true;
+                                            self.drag-triggered = false;
+                                        } else if ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel {
+                                            self.left-down = false;
+                                        }
+                                    }
+                                    moved => {
+                                        if root.archive-loaded && !entry.is-parent && self.left-down && !self.drag-triggered
+                                            && ((self.mouse-x - self.pressed-x) > 6px
+                                                || (self.pressed-x - self.mouse-x) > 6px
+                                                || (self.mouse-y - self.pressed-y) > 6px
+                                                || (self.pressed-y - self.mouse-y) > 6px)
+                                        {
+                                            self.drag-triggered = true;
+                                            self.left-down = false;
+                                            root.browser-start-drag(entry.index, entry.path, entry.is-dir);
+                                        }
+                                    }
+                                    double-clicked => {
+                                        self.left-down = false;
+                                        root.browser-activate-row(entry.index, entry.path, entry.is-dir, entry.is-parent, entry.is-archive-file);
+                                    }
+                                    clicked => {
+                                        if !self.drag-triggered && !entry.is-parent {
+                                            root.browser-select-single(entry.index, entry.path);
+                                        }
+                                        self.drag-triggered = false;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Right Places & Recent Panel (Arabic RTL)
+                if I18n.is-rtl: Rectangle { width: 1px; background: Theme.border; }
+                if I18n.is-rtl: Rectangle {
+                    width: 224px;
+                    background: Theme.bg-sidebar;
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 10px;
+
+                        Text {
+                            text: I18n.sidebar-places;
+                            color: Theme.text-secondary;
+                            font-size: 11px;
+                            font-weight: 700;
+                            horizontal-alignment: right;
+                        }
+
+                        VerticalLayout {
+                            spacing: 2px;
+                            for place in root.quick-places: Rectangle {
+                                height: 28px;
+                                border-radius: 6px;
+                                background: pta-r.has-hover ? Theme.bg-hover : transparent;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: place.label;
+                                        color: Theme.text-primary;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                        horizontal-alignment: right;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                    }
+                                    PlaceIcon {
+                                        kind: place.icon-kind;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                }
+                                pta-r := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.open-local-folder(place.path); }
+                                }
+                            }
+                        }
+
+                        Rectangle { height: 1px; background: Theme.border; }
+
+                        Text {
+                            text: I18n.sidebar-recent;
+                            color: Theme.text-secondary;
+                            font-size: 11px;
+                            font-weight: 700;
+                            horizontal-alignment: right;
+                        }
+
+                        ListView {
+                            vertical-stretch: 1;
+                            for item in root.recent-archives: Rectangle {
+                                height: 32px;
+                                border-radius: 6px;
+                                background: rta-r.has-hover ? Theme.bg-hover : transparent;
+                                HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    spacing: 7px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        alignment: center;
+                                        Text {
+                                            text: item.name;
+                                            color: Theme.text-primary;
+                                            font-size: 11.5px;
+                                            font-weight: 500;
+                                            horizontal-alignment: right;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: item.format + " • " + item.size-text;
+                                            color: Theme.text-secondary;
+                                            font-size: 10px;
+                                            horizontal-alignment: right;
+                                            overflow: elide;
+                                        }
+                                    }
+                                    FileTypeIcon {
+                                        kind: 2;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                }
+                                rta-r := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.open-archive-path(item.path); }
+                                }
+                            }
+                        }
+
+                        if root.archive-loaded: Rectangle {
+                            border-radius: 7px;
+                            background: Theme.bg-surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            VerticalLayout {
+                                padding: 9px;
+                                spacing: 4px;
+                                Text {
+                                    text: I18n.sidebar-archive-info;
+                                    color: Theme.text-secondary;
+                                    font-size: 10.5px;
+                                    font-weight: 700;
+                                    horizontal-alignment: right;
+                                }
+                                Text {
+                                    text: root.current-archive-summary;
+                                    color: Theme.text-primary;
+                                    font-size: 11px;
+                                    horizontal-alignment: right;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    text: root.current-archive-engine;
+                                    color: Theme.accent;
+                                    font-size: 10px;
+                                    horizontal-alignment: right;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ==================== PAGE 1: EXTRACTION WIZARD ====================
+        if root.active-page == 1: ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+
+                SectionCard {
+                    title: I18n.nav-extraction;
+
+                    Text { text: I18n.lbl-archive-file; color: Theme.text-secondary; font-size: 12px; horizontal-alignment: I18n.is-rtl ? right : left; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit { horizontal-stretch: 1; text <=> root.extract-archive-path; }
+                        ActionButton { label: I18n.btn-browse; clicked => { root.browse-extract-archive(); } }
+                    }
+
+                    Text { text: I18n.lbl-destination; color: Theme.text-secondary; font-size: 12px; horizontal-alignment: I18n.is-rtl ? right : left; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit { horizontal-stretch: 1; text <=> root.extract-dest-dir; }
+                        ActionButton { label: I18n.btn-browse; clicked => { root.browse-extract-dest(); } }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 16px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: I18n.lbl-extract-mode; color: Theme.text-secondary; font-size: 12px; }
+                            ComboBox {
+                                model: ["Extract to Selected Folder", "Extract to New Archive Folder", "Extract Here", "Test Archive Only (No Write)"];
+                                current-index <=> root.extract-mode-index;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: I18n.lbl-overwrite; color: Theme.text-secondary; font-size: 12px; }
+                            ComboBox {
+                                model: ["Overwrite Existing", "Skip Existing", "Rename Conflicting", "Fail If Exists"];
+                                current-index <=> root.extract-overwrite-index;
+                            }
+                        }
+                    }
+
+                    Text { text: I18n.lbl-password; color: Theme.text-secondary; font-size: 12px; }
+                    LineEdit {
+                        input-type: password;
+                        placeholder-text: I18n.placeholder-password;
+                        text <=> root.extract-password;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 20px;
+                        CheckBox { text: I18n.lbl-atomic; checked <=> root.extract-atomic-writes; }
+                        CheckBox { text: I18n.lbl-continue-err; checked <=> root.extract-continue-on-error; }
+                    }
+
+                    HorizontalLayout {
+                        alignment: end;
+                        ActionButton {
+                            label: I18n.btn-extract-all;
+                            primary: true;
+                            min-width: 150px;
+                            clicked => { root.start-extraction(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ==================== PAGE 2: COMPRESSION WIZARD ====================
+        if root.active-page == 2: ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+
+                SectionCard {
+                    title: I18n.lbl-sources;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        ActionButton { label: I18n.btn-add-files; clicked => { root.compress-add-files(); } }
+                        ActionButton { label: I18n.btn-add-folder; clicked => { root.compress-add-folder(); } }
+                        ActionButton { label: I18n.btn-clear; clicked => { root.compress-clear-sources(); } }
+                    }
+
+                    Rectangle {
+                        height: 118px;
+                        border-radius: 7px;
+                        background: Theme.bg-surface-alt;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        ListView {
+                            for src in root.compress-sources: Rectangle {
+                                height: 28px;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 8px;
+                                    FileTypeIcon {
+                                        kind: src.is-dir ? 1 : 8;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                    Text {
+                                        text: src.path;
+                                        color: Theme.text-primary;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text { text: I18n.lbl-output-archive; color: Theme.text-secondary; font-size: 12px; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit { horizontal-stretch: 1; text <=> root.compress-output-path; }
+                        ActionButton { label: I18n.btn-browse; clicked => { root.browse-compress-output(); } }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: I18n.lbl-format; color: Theme.text-secondary; font-size: 12px; }
+                            ComboBox {
+                                model: ["ZIP", "7Z", "TAR.ZST", "TAR.GZ", "TAR.XZ", "TAR.BZ2", "TAR", "CAB", "CPIO", "GZIP", "BZIP2", "XZ", "ZST", "LZMA"];
+                                current-index <=> root.compress-format-index;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: I18n.lbl-level; color: Theme.text-secondary; font-size: 12px; }
+                            ComboBox {
+                                model: ["Store", "Fastest", "Fast", "Normal", "Maximum", "Ultra"];
+                                current-index <=> root.compress-level-index;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: I18n.lbl-method; color: Theme.text-secondary; font-size: 12px; }
+                            ComboBox {
+                                model: ["Auto", "Store", "Deflate", "LZMA2", "Zstd", "BZip2", "PPMd"];
+                                current-index <=> root.compress-method-index;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: I18n.lbl-split; color: Theme.text-secondary; font-size: 12px; }
+                            ComboBox {
+                                model: ["No Split", "10 MiB", "100 MiB", "700 MiB", "4 GiB"];
+                                current-index <=> root.compress-split-index;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 18px;
+                        CheckBox { text: I18n.lbl-solid; checked <=> root.compress-solid; }
+                        CheckBox { text: I18n.lbl-encrypt; checked <=> root.compress-encrypt; }
+                        CheckBox { text: I18n.lbl-encrypt-hdr; checked <=> root.compress-encrypt-headers; enabled: root.compress-encrypt; }
+                    }
+
+                    if root.compress-encrypt: LineEdit {
+                        input-type: password;
+                        placeholder-text: I18n.placeholder-password;
+                        text <=> root.compress-password;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 18px;
+                        CheckBox { text: I18n.lbl-test-after; checked <=> root.compress-test-after; }
+                        CheckBox { text: I18n.lbl-allow-overwrite; checked <=> root.compress-allow-overwrite; }
+                    }
+
+                    HorizontalLayout {
+                        alignment: end;
+                        ActionButton {
+                            label: I18n.btn-create-archive;
+                            primary: true;
+                            min-width: 150px;
+                            clicked => { root.start-compression(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ==================== PAGE 3: TASK QUEUE ====================
+        if root.active-page == 3: VerticalLayout {
+            vertical-stretch: 1;
+            padding: 18px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: I18n.nav-queue;
+                    color: Theme.text-primary;
+                    font-size: 16px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                ActionButton {
+                    label: I18n.btn-clear;
+                    clicked => { root.task-clear-completed(); }
+                }
+            }
+
+            ListView {
+                vertical-stretch: 1;
+                for task in root.task-items: Rectangle {
+                    height: task.error-text != "" ? 132px : 108px;
+                    border-radius: 8px;
+                    background: Theme.bg-surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 6px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            StatusPill { label: task.kind; }
+                            StatusPill { label: task.priority; bg: Theme.bg-surface-alt; fg: Theme.text-secondary; }
+                            Text {
+                                text: task.label;
+                                color: Theme.text-primary;
+                                font-size: 13px;
+                                font-weight: 700;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            StatusPill {
+                                label: task.state;
+                                bg: task.is-error ? Theme.danger-soft : (task.is-terminal ? Theme.success-soft : Theme.accent-soft);
+                                fg: task.is-error ? Theme.danger : (task.is-terminal ? Theme.success : Theme.accent);
+                            }
+                        }
+
+                        ProgressIndicator {
+                            height: 6px;
+                            progress: task.progress;
+                            indeterminate: task.is-running && task.progress <= 0.0;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text {
+                                text: task.current-entry != "" ? task.current-entry : task.progress-text;
+                                color: Theme.text-secondary;
+                                font-size: 11.5px;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: task.files-text + " | " + task.bytes-text + " | " + task.speed-text + " | " + task.time-text + " | " + task.peak-ram-text;
+                                color: Theme.text-secondary;
+                                font-size: 11px;
+                            }
+                        }
+
+                        if task.error-text != "": Text {
+                            text: task.error-text;
+                            color: Theme.danger;
+                            font-size: 11px;
+                            overflow: elide;
+                        }
+
+                        HorizontalLayout {
+                            alignment: end;
+                            spacing: 6px;
+
+                            if task.is-running && task.supports-pause: ActionButton {
+                                label: I18n.btn-pause;
+                                height: 26px;
+                                clicked => { root.task-pause(task.id); }
+                            }
+                            if task.is-paused: ActionButton {
+                                label: I18n.btn-resume;
+                                primary: true;
+                                height: 26px;
+                                clicked => { root.task-resume(task.id); }
+                            }
+                            if !task.is-terminal: ActionButton {
+                                label: I18n.btn-cancel;
+                                danger: true;
+                                height: 26px;
+                                clicked => { root.task-cancel(task.id); }
+                            }
+                            if task.is-terminal: ActionButton {
+                                label: I18n.btn-retry;
+                                height: 26px;
+                                clicked => { root.task-retry(task.id); }
+                            }
+                            if task.is-terminal: ActionButton {
+                                label: I18n.btn-remove;
+                                height: 26px;
+                                clicked => { root.task-remove(task.id); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ==================== PAGE 4: INTEGRITY REPORTS ====================
+        if root.active-page == 4: VerticalLayout {
+            vertical-stretch: 1;
+            padding: 18px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: I18n.nav-reports;
+                    color: Theme.text-primary;
+                    font-size: 16px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    ActionButton {
+                        label: I18n.btn-export-report;
+                        enabled: root.selected-report-id != "";
+                        clicked => { root.export-selected-report(); }
+                    }
+                    ActionButton {
+                        label: I18n.btn-clear;
+                        clicked => { root.clear-integrity-reports(); }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 12px;
+
+                SectionCard {
+                    width: 360px;
+                    ListView {
+                        vertical-stretch: 1;
+                        for rep in root.integrity-reports: Rectangle {
+                            height: 66px;
+                            border-radius: 7px;
+                            background: rep.id == root.selected-report-id ? Theme.bg-selected : (rep-ta.has-hover ? Theme.bg-hover : Theme.bg-surface-alt);
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 4px;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        text: rep.archive-name;
+                                        color: Theme.text-primary;
+                                        font-size: 12.5px;
+                                        font-weight: 700;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    StatusPill {
+                                        label: rep.status-text;
+                                        bg: rep.is-clean ? Theme.success-soft : Theme.danger-soft;
+                                        fg: rep.is-clean ? Theme.success : Theme.danger;
+                                    }
+                                }
+                                Text {
+                                    text: rep.format + " • " + rep.operation + " • " + rep.counts-text;
+                                    color: Theme.text-secondary;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: rep.duration-text + " • " + rep.peak-ram-text + " • " + rep.created-at;
+                                    color: Theme.text-secondary;
+                                    font-size: 10.5px;
+                                }
+                            }
+                            rep-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.select-integrity-report(rep.id); }
+                            }
+                        }
+                    }
+                }
+
+                SectionCard {
+                    horizontal-stretch: 1;
+                    title: root.selected-report-header;
+                    ListView {
+                        vertical-stretch: 1;
+                        for rec in root.selected-report-entries: Rectangle {
+                            height: rec.details != "" ? 56px : 38px;
+                            border-radius: 6px;
+                            background: Theme.bg-surface-alt;
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 3px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: rec.entry-path;
+                                        color: Theme.text-primary;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: rec.algorithm + " " + rec.calculated;
+                                        color: Theme.text-secondary;
+                                        font-size: 11px;
+                                    }
+                                    StatusPill {
+                                        label: rec.status;
+                                        bg: rec.is-ok ? Theme.success-soft : Theme.danger-soft;
+                                        fg: rec.is-ok ? Theme.success : Theme.danger;
+                                    }
+                                }
+                                if rec.details != "": Text {
+                                    text: rec.details;
+                                    color: Theme.danger;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ==================== PAGE 5: SETTINGS ====================
+        if root.active-page == 5: ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+
+                SectionCard {
+                    title: I18n.sec-general;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Default Extraction Directory"; color: Theme.text-secondary; font-size: 11.5px; }
+                            LineEdit { text <=> root.set-default-extract-dir; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Default Compression Directory"; color: Theme.text-secondary; font-size: 11.5px; }
+                            LineEdit { text <=> root.set-default-compress-dir; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 16px;
+                        ComboBox {
+                            width: 220px;
+                            model: ["Overwrite", "Ask", "Skip", "Rename", "Error"];
+                            current-index <=> root.set-overwrite-index;
+                        }
+                        CheckBox { text: "Remember recent archives"; checked <=> root.set-remember-recent; }
+                    }
+                }
+
+                SectionCard {
+                    title: I18n.sec-performance;
+                    HorizontalLayout {
+                        spacing: 14px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "CPU Mode"; color: Theme.text-secondary; font-size: 11.5px; }
+                            ComboBox {
+                                model: ["Eco (Low CPU / Background)", "Balanced (Recommended)", "Maximum Performance"];
+                                current-index <=> root.set-perf-mode-index;
+                            }
+                        }
+                        VerticalLayout {
+                            width: 140px;
+                            spacing: 4px;
+                            Text { text: "Max Workers (0=Auto)"; color: Theme.text-secondary; font-size: 11.5px; }
+                            SpinBox { minimum: 0; maximum: 64; value <=> root.set-max-workers; }
+                        }
+                        VerticalLayout {
+                            width: 150px;
+                            spacing: 4px;
+                            Text { text: "Stream Buffer (KiB)"; color: Theme.text-secondary; font-size: 11.5px; }
+                            SpinBox { minimum: 32; maximum: 2048; value <=> root.set-buffer-kib; }
+                        }
+                    }
+                    CheckBox { text: I18n.lbl-atomic; checked <=> root.set-atomic-writes; }
+                }
+
+                SectionCard {
+                    title: I18n.sec-integrity;
+                    HorizontalLayout {
+                        spacing: 18px;
+                        CheckBox { text: "Verify checksums during extraction"; checked <=> root.set-verify-extract; }
+                        CheckBox { text: "Test archives after creation"; checked <=> root.set-test-after-create; }
+                        CheckBox { text: "Keep corrupted output files"; checked <=> root.set-keep-corrupted; }
+                    }
+                }
+
+                SectionCard {
+                    title: I18n.sec-security;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Max Extracted (GiB)"; color: Theme.text-secondary; font-size: 11.5px; }
+                            SpinBox { minimum: 1; maximum: 512; value <=> root.set-max-extracted-gib; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Max Single File (GiB)"; color: Theme.text-secondary; font-size: 11.5px; }
+                            SpinBox { minimum: 1; maximum: 256; value <=> root.set-max-file-gib; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Max Entries"; color: Theme.text-secondary; font-size: 11.5px; }
+                            SpinBox { minimum: 100; maximum: 2000000; value <=> root.set-max-entries; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Max Nesting"; color: Theme.text-secondary; font-size: 11.5px; }
+                            SpinBox { minimum: 4; maximum: 256; value <=> root.set-max-nesting; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text { text: "Max Bomb Ratio (x)"; color: Theme.text-secondary; font-size: 11.5px; }
+                            SpinBox { minimum: 10; maximum: 10000; value <=> root.set-max-ratio; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 18px;
+                        CheckBox { text: "Block symlinks"; checked <=> root.set-block-symlinks; }
+                        CheckBox { text: "Block hardlinks"; checked <=> root.set-block-hardlinks; }
+                        CheckBox { text: "Check destination free disk space"; checked <=> root.set-check-disk-space; }
+                    }
+                }
+
+                SectionCard {
+                    title: I18n.sec-appearance;
+                    HorizontalLayout {
+                        spacing: 14px;
+                        ComboBox {
+                            width: 180px;
+                            model: ["System Theme", "Dark Theme", "Light Theme"];
+                            current-index <=> root.set-theme-index;
+                        }
+                        ComboBox {
+                            width: 180px;
+                            model: ["English (LTR)", "العربية (RTL)"];
+                            current-index <=> root.set-language-index;
+                        }
+                    }
+                }
+
+                SectionCard {
+                    title: I18n.sec-integration;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        ActionButton {
+                            label: root.set-context-menu-installed ? "Uninstall Explorer Context Menu" : "Install Explorer Context Menu (HKCU)";
+                            clicked => {
+                                if root.set-context-menu-installed {
+                                    root.uninstall-context-menu();
+                                } else {
+                                    root.install-context-menu();
+                                }
+                            }
+                        }
+                        ActionButton { label: "Register Archive Associations"; clicked => { root.register-file-associations(); } }
+                        ActionButton { label: "Unregister Associations"; clicked => { root.unregister-file-associations(); } }
+                        ActionButton { label: I18n.btn-export-logs; clicked => { root.export-diagnostic-logs(); } }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    ActionButton {
+                        label: I18n.btn-save-settings;
+                        primary: true;
+                        min-width: 150px;
+                        clicked => { root.save-settings(); }
+                    }
+                }
+            }
+        }
+
+        // ==================== PAGE 6: ABOUT NOVA ====================
+        if root.active-page == 6: VerticalLayout {
+            vertical-stretch: 1;
+            padding: 18px;
+            spacing: 14px;
+
+            SectionCard {
+                HorizontalLayout {
+                    spacing: 16px;
+                    Image {
+                        source: @image-url("../../../assets/icons/nova-logo-256.png");
+                        width: 60px;
+                        height: 60px;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Text {
+                            text: "NOVA Archive v0.1.0 (64-bit Windows • Pure Rust Engine)";
+                            color: Theme.text-primary;
+                            font-size: 16px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: "Direct-to-destination streaming • Async Win32 Shell Drag-Out • Bounded RAM • Multi-algorithm CRC/Hash integrity • All Rights Reserved © SaBou • جميع الحقوق محفوظة © SaBou";
+                            color: Theme.text-secondary;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                    AboutSlint {
+                        width: 170px;
+                        height: 60px;
+                    }
+                }
+            }
+
+            SectionCard {
+                vertical-stretch: 1;
+                title: I18n.about-matrix-title;
+                ListView {
+                    vertical-stretch: 1;
+                    for cap in root.format-capabilities: Rectangle {
+                        height: 40px;
+                        border-radius: 6px;
+                        background: Theme.bg-surface-alt;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 10px;
+                            Text { width: 88px; text: cap.format; color: Theme.text-primary; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                            StatusPill {
+                                width: 128px;
+                                label: cap.support-level;
+                                bg: cap.can-write ? Theme.success-soft : (cap.can-read ? Theme.accent-soft : Theme.danger-soft);
+                                fg: cap.can-write ? Theme.success : (cap.can-read ? Theme.accent : Theme.danger);
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Text { width: 160px; text: cap.checksums; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; overflow: elide; }
+                            Text { horizontal-stretch: 1; text: cap.limitations; color: Theme.text-secondary; font-size: 11px; vertical-alignment: center; overflow: elide; }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ==================== 3. CLASSIC WINRAR BOTTOM STATUS BAR ====================
+        Rectangle { height: 1px; background: Theme.border; }
+        Rectangle {
+            height: 28px;
+            background: Theme.bg-statusbar;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 14px;
+                alignment: space-between;
+
+                Text {
+                    text: root.status-selection-text;
+                    color: Theme.text-primary;
+                    font-size: 11px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.status-message;
+                    color: Theme.text-secondary;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: root.ram-usage-text;
+                        color: Theme.text-secondary;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "NOVA Rust Engine";
+                        color: Theme.accent;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

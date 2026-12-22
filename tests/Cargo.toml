@@ -1,0 +1,39 @@
+[package]
+name = "nova-tests"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish = false
+
+[dependencies]
+nova-core.workspace = true
+nova-compress.workspace = true
+nova-engine.workspace = true
+nova-extract.workspace = true
+nova-formats.workspace = true
+nova-integrity.workspace = true
+nova-platform.workspace = true
+nova-security.workspace = true
+
+hadris-fs.workspace = true
+hadris-iso.workspace = true
+hadris-storage.workspace = true
+tar.workspace = true
+tempfile.workspace = true
+zip.workspace = true
+
+[[test]]
+name = "integration"
+path = "integration/main.rs"
+
+[[test]]
+name = "formats"
+path = "formats/main.rs"
+
+[[test]]
+name = "security"
+path = "security/main.rs"
+
+[[test]]
+name = "performance"
+path = "performance/main.rs"

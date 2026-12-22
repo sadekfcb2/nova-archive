@@ -1,0 +1,28 @@
+[package]
+name = "nova-compress"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+
+[dependencies]
+nova-core.workspace = true
+nova-engine.workspace = true
+nova-extract.workspace = true
+nova-formats.workspace = true
+nova-integrity.workspace = true
+nova-platform.workspace = true
+
+bzip2.workspace = true
+cab.workspace = true
+chrono.workspace = true
+flate2.workspace = true
+lzma-rust2.workspace = true
+tar.workspace = true
+tracing.workspace = true
+walkdir.workspace = true
+zesven.workspace = true
+zip.workspace = true
+zstd.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,139 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/nova-core",
+    "crates/nova-integrity",
+    "crates/nova-security",
+    "crates/nova-formats",
+    "crates/nova-engine",
+    "crates/nova-platform",
+    "crates/nova-extract",
+    "crates/nova-compress",
+    "crates/nova-storage",
+    "crates/nova-queue",
+    "crates/nova-shell-ext",
+    "crates/nova-installer",
+    "crates/nova-ui",
+    "tests",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license-file = "LICENSE"
+authors = ["SaBou"]
+repository = "https://github.com/sadekfcb2/nova-archive"
+
+[workspace.dependencies]
+# Internal crates
+nova-core = { path = "crates/nova-core" }
+nova-integrity = { path = "crates/nova-integrity" }
+nova-security = { path = "crates/nova-security" }
+nova-formats = { path = "crates/nova-formats" }
+nova-engine = { path = "crates/nova-engine" }
+nova-extract = { path = "crates/nova-extract" }
+nova-compress = { path = "crates/nova-compress" }
+nova-queue = { path = "crates/nova-queue" }
+nova-storage = { path = "crates/nova-storage" }
+nova-platform = { path = "crates/nova-platform" }
+
+# Archive & compression engines (verified versions & licenses)
+zip = { version = "9.10.0", default-features = false, features = [
+    "aes-crypto",
+    "bzip2",
+    "deflate64",
+    "deflate-flate2-zlib-rs",
+    "lzma",
+    "ppmd",
+    "time",
+    "xz",
+    "zstd",
+] }
+zesven = { version = "3.2.0", default-features = false, features = [
+    "lzma",
+    "lzma2",
+    "deflate",
+    "bzip2",
+    "ppmd",
+    "aes",
+    "parallel",
+    "zstd",
+] }
+rars = { version = "0.13.4", default-features = false, features = [
+    "parallel",
+    "recovery",
+    "encryption",
+    "cjk-names",
+] }
+tar = { version = "0.4.47", default-features = false }
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+bzip2 = "0.6.1"
+lzma-rust2 = { version = "0.26.1", default-features = false, features = ["std", "encoder", "optimization", "xz"] }
+zstd = { version = "0.14.5", features = ["zstdmt"] }
+cab = "0.6.0"
+hadris-fs = { version = "3.0.0-rc.4", default-features = false, features = ["std", "sync"] }
+hadris-iso = { version = "3.0.0-rc.4", default-features = false, features = ["std", "sync", "write"] }
+hadris-storage = { version = "3.0.0-rc.4", default-features = false, features = ["std", "sync"] }
+delharc = "0.8.0"
+
+# Integrity & hashing
+crc32fast = "1.5.6"
+crc32c = "0.6.9"
+crc = "3.4.0"
+sha2 = "0.11.3"
+blake3 = "1.8.9"
+
+# Core utilities, concurrency, logging, storage
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+anyhow = "1.0.105"
+chrono = { version = "0.4.46", features = ["serde"] }
+zeroize = { version = "1.9.2", features = ["derive"] }
+rayon = "1.12.0"
+crossbeam-channel = "0.5.17"
+parking_lot = "0.13.0"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter", "json", "fmt"] }
+tracing-appender = "0.2.6"
+walkdir = "3.1.1"
+filetime = "0.2.30"
+directories = "6.0.0"
+tempfile = "3.27.0"
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
+
+# UI & Windows platform
+slint = "1.19.1"
+slint-build = "1.19.1"
+rfd = "0.18.0"
+winreg = "0.56.0"
+winresource = "0.1.34"
+windows-core = "0.101.0"
+windows = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_ProcessStatus",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "unwind"

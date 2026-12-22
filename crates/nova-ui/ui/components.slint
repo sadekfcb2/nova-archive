@@ -1,0 +1,295 @@
+import { Theme } from "theme.slint";
+import { I18n } from "i18n.slint";
+
+/// Signature WinRAR-inspired large colorful icon-above-label Fluent toolbar button.
+export component WinRarToolButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> active: false;
+    in property <int> badge-count: 0;
+    callback clicked();
+
+    min-width: 72px;
+    height: 60px;
+    border-radius: 7px;
+    opacity: enabled ? 1.0 : 0.42;
+    background: !enabled ? transparent :
+        ta.pressed ? Theme.bg-selected :
+        active ? Theme.accent-soft :
+        (ta.has-hover ? Theme.bg-hover : transparent);
+    border-width: (active || (enabled && ta.has-hover)) ? 1px : 0px;
+    border-color: active ? Theme.accent : Theme.border;
+
+    animate background { duration: 90ms; }
+
+    VerticalLayout {
+        padding-top: 6px;
+        padding-bottom: 5px;
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 4px;
+        alignment: center;
+
+        Rectangle {
+            height: 28px;
+            Image {
+                source: root.icon;
+                width: 28px;
+                height: 28px;
+                x: (parent.width - self.width) / 2;
+                y: 0px;
+                image-fit: contain;
+            }
+            if root.badge-count > 0: Rectangle {
+                x: (parent.width / 2) + 4px;
+                y: -2px;
+                min-width: 18px;
+                height: 16px;
+                border-radius: 8px;
+                background: Theme.accent;
+                HorizontalLayout {
+                    padding-left: 4px;
+                    padding-right: 4px;
+                    alignment: center;
+                    Text {
+                        text: root.badge-count;
+                        color: Theme.accent-text;
+                        font-size: 9.5px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: active ? Theme.accent : Theme.text-primary;
+            font-size: 11px;
+            font-weight: active ? 600 : 500;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Crisp top-bar navigation tab pill.
+export component TopNavTab inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <int> badge-count: 0;
+    callback clicked();
+
+    height: 30px;
+    border-radius: 6px;
+    background: active ? Theme.accent-soft : (ta.has-hover ? Theme.bg-hover : transparent);
+
+    animate background { duration: 100ms; }
+
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        spacing: 6px;
+        alignment: center;
+
+        Text {
+            text: root.label;
+            color: active ? Theme.accent : Theme.text-secondary;
+            font-size: 12px;
+            font-weight: active ? 600 : 500;
+            vertical-alignment: center;
+        }
+
+        if root.badge-count > 0: Rectangle {
+            min-width: 18px;
+            height: 16px;
+            border-radius: 8px;
+            background: Theme.accent;
+            y: (parent.height - self.height) / 2;
+            HorizontalLayout {
+                padding-left: 4px;
+                padding-right: 4px;
+                alignment: center;
+                Text {
+                    text: root.badge-count;
+                    color: Theme.accent-text;
+                    font-size: 9.5px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    // Sleek Windows 11 active underline indicator
+    Rectangle {
+        visible: root.active;
+        x: 10px;
+        y: parent.height - 2.5px;
+        width: parent.width - 20px;
+        height: 2.5px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Crisp colorful vector SVG file-type icon renderer (zero blurry monochrome emoji!).
+export component FileTypeIcon inherits Rectangle {
+    in property <int> kind: 8;
+    width: 18px;
+    height: 18px;
+
+    if kind == 0: Image { source: @image-url("../../../assets/icons/ui/ft-folder-up.svg"); width: 18px; height: 18px; }
+    if kind == 1: Image { source: @image-url("../../../assets/icons/ui/ft-folder.svg"); width: 18px; height: 18px; }
+    if kind == 2: Image { source: @image-url("../../../assets/icons/ui/ft-archive.svg"); width: 18px; height: 18px; }
+    if kind == 3: Image { source: @image-url("../../../assets/icons/ui/ft-doc.svg"); width: 18px; height: 18px; }
+    if kind == 4: Image { source: @image-url("../../../assets/icons/ui/ft-code.svg"); width: 18px; height: 18px; }
+    if kind == 5: Image { source: @image-url("../../../assets/icons/ui/ft-image.svg"); width: 18px; height: 18px; }
+    if kind == 6: Image { source: @image-url("../../../assets/icons/ui/ft-media.svg"); width: 18px; height: 18px; }
+    if kind == 7: Image { source: @image-url("../../../assets/icons/ui/ft-app.svg"); width: 18px; height: 18px; }
+    if kind >= 8 || kind < 0: Image { source: @image-url("../../../assets/icons/ui/ft-file.svg"); width: 18px; height: 18px; }
+}
+
+/// Crisp colorful sidebar place icon (Desktop / Downloads / Documents / Drive).
+export component PlaceIcon inherits Rectangle {
+    in property <int> kind: 3;
+    width: 16px;
+    height: 16px;
+
+    if kind == 0: Image { source: @image-url("../../../assets/icons/ui/ft-desktop.svg"); width: 16px; height: 16px; }
+    if kind == 1: Image { source: @image-url("../../../assets/icons/ui/ft-downloads.svg"); width: 16px; height: 16px; }
+    if kind == 2: Image { source: @image-url("../../../assets/icons/ui/ft-docs-dir.svg"); width: 16px; height: 16px; }
+    if kind >= 3 || kind < 0: Image { source: @image-url("../../../assets/icons/ui/ft-drive.svg"); width: 16px; height: 16px; }
+}
+
+/// Compact square icon button for address bar & header controls.
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    width: 30px;
+    height: 28px;
+    border-radius: 6px;
+    opacity: enabled ? 1.0 : 0.38;
+    background: !enabled ? transparent : (ta.pressed ? Theme.bg-selected : (ta.has-hover ? Theme.bg-hover : transparent));
+    border-width: (enabled && ta.has-hover) ? 1px : 0px;
+    border-color: Theme.border;
+
+    Image {
+        source: root.icon;
+        width: 16px;
+        height: 16px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        image-fit: contain;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component StatusPill inherits Rectangle {
+    in property <string> label;
+    in property <color> bg: Theme.accent-soft;
+    in property <color> fg: Theme.accent;
+
+    border-radius: 5px;
+    background: bg;
+    height: 20px;
+    min-width: 44px;
+
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: root.fg;
+            font-size: 10.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 32px;
+    min-width: 78px;
+    border-radius: 6px;
+    opacity: enabled ? 1.0 : 0.45;
+    background: !enabled ? Theme.bg-surface-alt :
+        primary ? (ta.has-hover ? Theme.accent-hover : Theme.accent) :
+        danger ? (ta.has-hover ? #B91C1C : Theme.danger) :
+        (ta.has-hover ? Theme.bg-hover : Theme.bg-surface);
+    border-width: primary || danger ? 0px : 1px;
+    border-color: Theme.border-strong;
+
+    animate background { duration: 90ms; }
+
+    HorizontalLayout {
+        padding-left: 13px;
+        padding-right: 13px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: primary ? Theme.accent-text : (danger ? #FFFFFF : Theme.text-primary);
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component SectionCard inherits Rectangle {
+    in property <string> title;
+
+    border-radius: 8px;
+    background: Theme.bg-surface;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 11px;
+
+        if root.title != "": Text {
+            text: root.title;
+            color: Theme.text-primary;
+            font-size: 13.5px;
+            font-weight: 600;
+            horizontal-alignment: I18n.is-rtl ? right : left;
+        }
+
+        @children
+    }
+}
