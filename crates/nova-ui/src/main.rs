@@ -4,6 +4,7 @@ mod cli;
 mod drag_bridge;
 mod i18n_bind;
 mod logging;
+mod preview;
 
 use chrono::{DateTime, Local};
 use cli::{LaunchAction, parse_and_handle_cli};
@@ -20,14 +21,17 @@ use nova_extract::{DestinationMode, ExtractionRequest, archive_stem_name, inspec
 use nova_formats::all_capabilities;
 use nova_platform::{
     DragCompletionCallback, DragDropOutcome, current_process_memory, install_context_menu,
-    is_context_menu_installed, pick_archive_file, pick_folder, pick_save_archive,
-    pick_source_files, register_file_associations, start_virtual_file_drag, uninstall_context_menu,
-    unregister_file_associations,
+    is_context_menu_installed, open_with_default_app, pick_archive_file, pick_folder,
+    pick_save_archive, pick_source_files, register_file_associations, start_virtual_file_drag,
+    uninstall_context_menu, unregister_file_associations,
 };
 use nova_queue::{TaskManager, TaskPayload, TaskPriority, TaskState};
 use nova_storage::NovaDatabase;
 use parking_lot::Mutex;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{
+    ComponentHandle, Image as SlintImage, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer,
+    SharedString, VecModel,
+};
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -237,6 +241,84 @@ fn main() -> anyhow::Result<()> {
         });
     }
 
+    {
+        let w = weak_win.clone();
+        window.on_preview_close(move || {
+            if let Some(win) = w.upgrade() {
+                win.set_preview_visible(false);
+            }
+        });
+    }
+
+    {
+        let w = weak_win.clone();
+        let c = Arc::clone(&ctx);
+        window.on_preview_extract_entry(move || {
+            let Some(win) = w.upgrade() else {
+                return;
+            };
+            let entry_path = win.get_preview_entry_path().to_string();
+            let Some(archive) = c.browser.lock().archive_path.clone() else {
+                return;
+            };
+            if entry_path.is_empty() {
+                return;
+            }
+            if let Some(dest) = pick_folder("Extract File To...") {
+                let mut sel = HashSet::new();
+                sel.insert(entry_path);
+                win.set_preview_visible(false);
+                enqueue_extract_from_browser(
+                    &win,
+                    &c,
+                    archive,
+                    DestinationMode::SelectedFolder(dest),
+                    Some(sel),
+                );
+            }
+        });
+    }
+
+    {
+        let w = weak_win.clone();
+        let c = Arc::clone(&ctx);
+        window.on_preview_open_external(move || {
+            let Some(win) = w.upgrade() else {
+                return;
+            };
+            let entry_path = win.get_preview_entry_path().to_string();
+            let Some(archive) = c.browser.lock().archive_path.clone() else {
+                return;
+            };
+            let pw_str = win.get_browser_password().to_string();
+            let pw = (!pw_str.is_empty()).then(|| SecretPassword::new(pw_str));
+            let (limits, lang) = {
+                let cfg = c.config.lock();
+                (cfg.security.clone(), cfg.appearance.language)
+            };
+
+            let w_bg = w.clone();
+            thread::spawn(move || {
+                if let Err(err) =
+                    preview::open_safe_entry_externally(&archive, &entry_path, pw, limits)
+                {
+                    let ue = err.to_user_facing(lang);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(win2) = w_bg.upgrade() {
+                            show_banner(
+                                &win2,
+                                true,
+                                &ue.title,
+                                &format!("{} ({})", ue.explanation, ue.technical_details),
+                                &ue.suggested_action,
+                            );
+                        }
+                    });
+                }
+            });
+        });
+    }
+
     // --- Dual-Mode WinRAR Explorer Callbacks ---
     {
         let w = weak_win.clone();
@@ -409,7 +491,7 @@ fn main() -> anyhow::Result<()> {
                 }
             }
             if let Some(win) = w.upgrade() {
-                refresh_browser_view(&win, &c);
+                update_browser_selection_in_place(&win, &c);
             }
         });
     }
@@ -433,7 +515,9 @@ fn main() -> anyhow::Result<()> {
                 }
             }
             if let Some(win) = w.upgrade() {
-                refresh_browser_view(&win, &c);
+                // CRITICAL: Update `.selected` in place via VecModel::set_row_data instead of replacing
+                // the VecModel, so Slint never destroys the row's TouchArea between click #1 and click #2!
+                update_browser_selection_in_place(&win, &c);
             }
         });
     }
@@ -492,7 +576,7 @@ fn main() -> anyhow::Result<()> {
                 }
             }
             if let Some(win) = w.upgrade() {
-                refresh_browser_view(&win, &c);
+                update_browser_selection_in_place(&win, &c);
             }
         });
     }
@@ -500,7 +584,7 @@ fn main() -> anyhow::Result<()> {
     {
         let w = weak_win.clone();
         let c = Arc::clone(&ctx);
-        window.on_browser_activate_row(move |_idx, path_str, is_dir, is_parent, is_archive_file| {
+        window.on_browser_activate_row(move |idx, path_str, is_dir, is_parent, is_archive_file| {
             let Some(win) = w.upgrade() else {
                 return;
             };
@@ -508,8 +592,8 @@ fn main() -> anyhow::Result<()> {
                 go_up_one_level(&win, &c);
                 return;
             }
-            let in_archive = c.browser.lock().archive_path.is_some();
-            if in_archive {
+            let archive_opt = c.browser.lock().archive_path.clone();
+            if let Some(archive_path) = archive_opt {
                 if is_dir {
                     let mut b = c.browser.lock();
                     let mut clean = path_str.replace('\\', "/");
@@ -520,13 +604,177 @@ fn main() -> anyhow::Result<()> {
                     b.selected_indices.clear();
                     drop(b);
                     refresh_browser_view(&win, &c);
+                } else {
+                    // Double-clicked a file inside an open archive -> stream, verify CRC, and preview/open safely!
+                    let entry_path = path_str.to_string();
+                    let declared_size = {
+                        let b = c.browser.lock();
+                        if idx >= 0 {
+                            b.all_entries
+                                .iter()
+                                .find(|e| e.index == idx as usize)
+                                .map(|e| e.uncompressed_size)
+                                .unwrap_or(0)
+                        } else {
+                            0
+                        }
+                    };
+                    let pw_str = win.get_browser_password().to_string();
+                    let pw = (!pw_str.is_empty()).then(|| SecretPassword::new(pw_str));
+                    let (limits, lang) = {
+                        let cfg = c.config.lock();
+                        (cfg.security.clone(), cfg.appearance.language)
+                    };
+
+                    win.set_status_message(
+                        match lang {
+                            Language::Ar => format!("جارٍ فتح ومعاينة {}...", entry_path),
+                            Language::En => format!("Opening {}...", entry_path),
+                        }
+                        .into(),
+                    );
+
+                    let w_bg = w.clone();
+                    let c_bg = Arc::clone(&c);
+                    let entry_clone = entry_path.clone();
+                    thread::spawn(move || {
+                        let res = preview::open_or_preview_archive_entry(
+                            &archive_path,
+                            &entry_clone,
+                            declared_size,
+                            pw,
+                            limits,
+                            lang,
+                        );
+                        let _ = slint::invoke_from_event_loop(move || {
+                            let Some(win2) = w_bg.upgrade() else {
+                                return;
+                            };
+                            match res {
+                                Ok(preview::LoadedPreview::Text {
+                                    title,
+                                    meta_line,
+                                    crc_badge,
+                                    content,
+                                    can_open_ext,
+                                    security_notice,
+                                }) => {
+                                    win2.set_preview_mode(0);
+                                    win2.set_preview_title(title.into());
+                                    win2.set_preview_entry_path(entry_clone.into());
+                                    win2.set_preview_meta(meta_line.into());
+                                    win2.set_preview_crc(crc_badge.into());
+                                    win2.set_preview_text(content.into());
+                                    win2.set_preview_can_open_ext(can_open_ext);
+                                    win2.set_preview_security_notice(security_notice.into());
+                                    win2.set_preview_visible(true);
+                                    win2.set_status_message(
+                                        match lang {
+                                            Language::Ar => "جاهز",
+                                            Language::En => "Ready",
+                                        }
+                                        .into(),
+                                    );
+                                }
+                                Ok(preview::LoadedPreview::Image {
+                                    title,
+                                    meta_line,
+                                    crc_badge,
+                                    rgba,
+                                    width,
+                                    height,
+                                    can_open_ext,
+                                }) => {
+                                    let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+                                        &rgba, width, height,
+                                    );
+                                    win2.set_preview_mode(1);
+                                    win2.set_preview_title(title.into());
+                                    win2.set_preview_entry_path(entry_clone.into());
+                                    win2.set_preview_meta(meta_line.into());
+                                    win2.set_preview_crc(crc_badge.into());
+                                    win2.set_preview_image(SlintImage::from_rgba8(buf));
+                                    win2.set_preview_can_open_ext(can_open_ext);
+                                    win2.set_preview_security_notice("".into());
+                                    win2.set_preview_visible(true);
+                                    win2.set_status_message(
+                                        match lang {
+                                            Language::Ar => "جاهز",
+                                            Language::En => "Ready",
+                                        }
+                                        .into(),
+                                    );
+                                }
+                                Ok(preview::LoadedPreview::BinaryInspector {
+                                    title,
+                                    meta_line,
+                                    crc_badge,
+                                    hex_dump,
+                                    security_notice,
+                                }) => {
+                                    win2.set_preview_mode(2);
+                                    win2.set_preview_title(title.into());
+                                    win2.set_preview_entry_path(entry_clone.into());
+                                    win2.set_preview_meta(meta_line.into());
+                                    win2.set_preview_crc(crc_badge.into());
+                                    win2.set_preview_text(hex_dump.into());
+                                    win2.set_preview_can_open_ext(false);
+                                    win2.set_preview_security_notice(security_notice.into());
+                                    win2.set_preview_visible(true);
+                                    win2.set_status_message(
+                                        match lang {
+                                            Language::Ar => "جاهز",
+                                            Language::En => "Ready",
+                                        }
+                                        .into(),
+                                    );
+                                }
+                                Ok(preview::LoadedPreview::OpenedNestedArchive(nested_path)) => {
+                                    open_archive_async(w_bg.clone(), c_bg, nested_path, None);
+                                }
+                                Ok(preview::LoadedPreview::OpenedExternal(name)) => {
+                                    win2.set_status_message(
+                                        match lang {
+                                            Language::Ar => format!("تم فتح «{name}» بعد التحقق من السلامة"),
+                                            Language::En => format!("Opened '{name}' (CRC verified)"),
+                                        }
+                                        .into(),
+                                    );
+                                }
+                                Err(err) => {
+                                    let ue = err.to_user_facing(lang);
+                                    win2.set_status_message(ue.title.clone().into());
+                                    show_banner(
+                                        &win2,
+                                        true,
+                                        &ue.title,
+                                        &format!("{} ({})", ue.explanation, ue.technical_details),
+                                        &ue.suggested_action,
+                                    );
+                                }
+                            }
+                        });
+                    });
                 }
             } else {
+                // Local folder mode: enter folder, open archive inside NOVA, or open local file in Windows default app.
                 let p = PathBuf::from(path_str.as_str());
                 if is_dir {
                     load_local_directory(&win, &c, p);
                 } else if is_archive_file {
                     open_archive_async(w.clone(), Arc::clone(&c), p, None);
+                } else if p.is_file() {
+                    if let Err(err) = open_with_default_app(&p) {
+                        let lang = c.config.lock().appearance.language;
+                        let ue = err.to_user_facing(lang);
+                        show_banner(
+                            &win,
+                            true,
+                            &ue.title,
+                            &format!("{} ({})", ue.explanation, ue.technical_details),
+                            &ue.suggested_action,
+                        );
+                    }
                 }
             }
         });
@@ -1457,7 +1705,64 @@ fn main() -> anyhow::Result<()> {
 
     window.run()?;
     ctx.queue.shutdown();
+    preview::cleanup_session_preview_dir();
     Ok(())
+}
+
+/// Update row `.selected` flags in place via `VecModel::set_row_data` without replacing the model,
+/// preserving Slint `ListView` `TouchArea` state across double-clicks and preserving scroll position.
+fn update_browser_selection_in_place(win: &MainWindow, ctx: &Arc<AppContext>) {
+    let model_rc = win.get_archive_entries();
+    let Some(vec_model) = model_rc.as_any().downcast_ref::<VecModel<UiArchiveEntry>>() else {
+        refresh_browser_view(win, ctx);
+        return;
+    };
+
+    let lang = ctx.config.lock().appearance.language;
+    let b = ctx.browser.lock();
+    let in_archive = b.archive_path.is_some();
+
+    let mut total_items = 0usize;
+    for i in 0..vec_model.row_count() {
+        if let Some(mut row) = vec_model.row_data(i) {
+            if row.is_parent {
+                continue;
+            }
+            total_items += 1;
+            let next_sel = if in_archive {
+                row.index >= 0 && b.selected_indices.contains(&(row.index as usize))
+            } else {
+                b.selected_local_paths.contains(row.path.as_str())
+            };
+            if row.selected != next_sel {
+                row.selected = next_sel;
+                vec_model.set_row_data(i, row);
+            }
+        }
+    }
+
+    let (sel_count, sel_bytes) = if in_archive {
+        let bytes: u64 = b
+            .all_entries
+            .iter()
+            .filter(|e| b.selected_indices.contains(&e.index))
+            .map(|e| e.uncompressed_size)
+            .sum();
+        (b.selected_indices.len(), bytes)
+    } else {
+        let bytes: u64 = b
+            .local_items
+            .iter()
+            .filter(|i| b.selected_local_paths.contains(&i.path.display().to_string()))
+            .map(|i| i.size)
+            .sum();
+        (b.selected_local_paths.len(), bytes)
+    };
+
+    win.set_has_selection(sel_count > 0);
+    win.set_status_selection_text(
+        format_status_counts(total_items, sel_count, sel_bytes, lang).into(),
+    );
 }
 
 fn present_drag_outcome(win: &MainWindow, lang: Language, outcome: DragDropOutcome) {

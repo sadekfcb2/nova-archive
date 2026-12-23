@@ -8,6 +8,7 @@ import {
     ProgressIndicator,
     ScrollView,
     SpinBox,
+    TextEdit,
 } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { I18n } from "i18n.slint";
@@ -145,10 +146,26 @@ export component MainWindow inherits Window {
     // Format Capabilities Matrix (About NOVA)
     in-out property <[UiFormatCap]> format-capabilities: [];
 
+    // Built-in Safe File Preview Modal State
+    in-out property <bool> preview-visible: false;
+    /// 0=text, 1=image, 2=binary/hex inspector
+    in-out property <int> preview-mode: 0;
+    in-out property <string> preview-title: "";
+    in-out property <string> preview-entry-path: "";
+    in-out property <string> preview-meta: "";
+    in-out property <string> preview-crc: "";
+    in-out property <string> preview-text: "";
+    in-out property <image> preview-image;
+    in-out property <bool> preview-can-open-ext: false;
+    in-out property <string> preview-security-notice: "";
+
     // Callbacks into Rust Backend
     callback toggle-theme();
     callback toggle-language();
     callback dismiss-banner();
+    callback preview-close();
+    callback preview-extract-entry();
+    callback preview-open-external();
 
     callback open-archive-dialog();
     callback open-archive-path(string);
@@ -818,10 +835,10 @@ export component MainWindow inherits Window {
                                     }
                                     moved => {
                                         if root.archive-loaded && !entry.is-parent && self.left-down && !self.drag-triggered
-                                            && ((self.mouse-x - self.pressed-x) > 6px
-                                                || (self.pressed-x - self.mouse-x) > 6px
-                                                || (self.mouse-y - self.pressed-y) > 6px
-                                                || (self.pressed-y - self.mouse-y) > 6px)
+                                            && ((self.mouse-x - self.pressed-x) > 10px
+                                                || (self.pressed-x - self.mouse-x) > 10px
+                                                || (self.mouse-y - self.pressed-y) > 10px
+                                                || (self.pressed-y - self.mouse-y) > 10px)
                                         {
                                             self.drag-triggered = true;
                                             self.left-down = false;
@@ -1700,6 +1717,167 @@ export component MainWindow inherits Window {
                         font-size: 11px;
                         font-weight: 600;
                         vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    // ==================== BUILT-IN SAFE FILE PREVIEW MODAL ====================
+    if root.preview-visible: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #00000088;
+
+        // Swallow backdrop clicks cleanly so underlying rows cannot be clicked
+        TouchArea {
+            clicked => { root.preview-close(); }
+        }
+
+        Rectangle {
+            width: Math.min(880px, parent.width - 72px);
+            height: Math.min(620px, parent.height - 72px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: Theme.bg-surface;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+
+            // Block click-through to backdrop
+            TouchArea {}
+
+            VerticalLayout {
+                spacing: 0px;
+
+                // Modal Header
+                Rectangle {
+                    height: 54px;
+                    background: Theme.bg-toolbar;
+                    border-top-left-radius: 10px;
+                    border-top-right-radius: 10px;
+
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 14px;
+                        spacing: 10px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 2px;
+                            Text {
+                                text: root.preview-title;
+                                color: Theme.text-primary;
+                                font-size: 14px;
+                                font-weight: 700;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: root.preview-meta;
+                                color: Theme.text-secondary;
+                                font-size: 11px;
+                                overflow: elide;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            if root.preview-crc != "": StatusPill {
+                                label: root.preview-crc;
+                                bg: Theme.success-soft;
+                                fg: Theme.success;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            ActionButton {
+                                label: "✕";
+                                min-width: 32px;
+                                height: 28px;
+                                y: (parent.height - self.height) / 2;
+                                clicked => { root.preview-close(); }
+                            }
+                        }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.border; }
+
+                // Optional Security Notice Banner (for scripts / executables)
+                if root.preview-security-notice != "": Rectangle {
+                    background: Theme.warning-soft;
+                    HorizontalLayout {
+                        padding: 10px;
+                        Text {
+                            text: root.preview-security-notice;
+                            color: Theme.warning;
+                            font-size: 11.5px;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                            horizontal-alignment: I18n.is-rtl ? right : left;
+                        }
+                    }
+                }
+
+                // Preview Body
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: Theme.bg-window;
+
+                    if root.preview-mode == 0 || root.preview-mode == 2: VerticalLayout {
+                        padding: 12px;
+                        TextEdit {
+                            vertical-stretch: 1;
+                            read-only: true;
+                            wrap: root.preview-mode == 0 ? word-wrap : no-wrap;
+                            font-size: 12px;
+                            text: root.preview-text;
+                        }
+                    }
+
+                    if root.preview-mode == 1: Rectangle {
+                        Image {
+                            source: root.preview-image;
+                            width: parent.width - 32px;
+                            height: parent.height - 32px;
+                            x: 16px;
+                            y: 16px;
+                            image-fit: contain;
+                        }
+                    }
+                }
+
+                Rectangle { height: 1px; background: Theme.border; }
+
+                // Modal Footer Actions
+                Rectangle {
+                    height: 52px;
+                    background: Theme.bg-toolbar;
+                    border-bottom-left-radius: 10px;
+                    border-bottom-right-radius: 10px;
+
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 10px;
+                        alignment: end;
+
+                        ActionButton {
+                            label: I18n.is-rtl ? "استخراج هذا الملف..." : "Extract File...";
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.preview-extract-entry(); }
+                        }
+                        if root.preview-can-open-ext: ActionButton {
+                            label: I18n.is-rtl ? "فتح بالتطبيق الافتراضي" : "Open with Default App";
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.preview-open-external(); }
+                        }
+                        ActionButton {
+                            label: I18n.is-rtl ? "إغلاق" : "Close";
+                            primary: true;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.preview-close(); }
+                        }
                     }
                 }
             }

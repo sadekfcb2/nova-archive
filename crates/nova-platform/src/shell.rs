@@ -256,10 +256,58 @@ pub mod windows_shell {
             SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
         }
     }
+
+    /// Open a file or folder with Windows' default associated application via `ShellExecuteW`.
+    pub fn open_with_default_app(path: &Path) -> NovaResult<()> {
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        use windows::core::PCWSTR;
+
+        let verb: Vec<u16> = "open\0".encode_utf16().collect();
+        let file: Vec<u16> = path
+            .to_string_lossy()
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let dir: Vec<u16> = path
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default()
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+
+        // SAFETY: All strings are valid null-terminated UTF-16 slices outliving the `ShellExecuteW` call.
+        let hinst = unsafe {
+            ShellExecuteW(
+                None,
+                PCWSTR(verb.as_ptr()),
+                PCWSTR(file.as_ptr()),
+                PCWSTR::null(),
+                PCWSTR(dir.as_ptr()),
+                SW_SHOWNORMAL,
+            )
+        };
+        if (hinst.0 as isize) <= 32 {
+            return Err(NovaError::Internal(format!(
+                "Windows Shell could not open '{}' (ShellExecuteW code {})",
+                path.display(),
+                hinst.0 as isize
+            )));
+        }
+        Ok(())
+    }
 }
 
 #[cfg(windows)]
 pub use windows_shell::*;
+
+#[cfg(not(windows))]
+pub fn open_with_default_app(_path: &Path) -> NovaResult<()> {
+    Err(NovaError::UnsupportedFormat {
+        details: "Default application launch is only supported on Windows".into(),
+    })
+}
 
 #[cfg(not(windows))]
 pub fn install_context_menu(_exe_path: &Path) -> NovaResult<()> {
